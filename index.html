@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spielauswertung Handball</title>
+<meta name="theme-color" content="#112233">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spielauswertung">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.35 system-ui,Segoe UI,Arial,sans-serif;background:#f3f4f6;color:#111}
+  header{position:sticky;top:0;z-index:5;background:#123;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 14px}
+  header h1{font-size:18px;margin:0 12px 0 0}
+  nav button{background:#2a3f55;color:#fff;border:0;padding:9px 16px;border-radius:6px;font-size:15px;cursor:pointer}
+  nav button.act{background:#e8b923;color:#111;font-weight:600}
+  main{padding:14px}
+  section{display:none}section.act{display:block}
+  h2{font-size:16px;margin:4px 0 8px}h3{font-size:14px;margin:10px 0 6px}
+  table{border-collapse:collapse;background:#fff;margin-bottom:14px}
+  th,td{border:1px solid #c9ced6;padding:3px 5px}
+  th{background:#1f3a5a;color:#fff;font-size:11px;font-weight:600;line-height:1.15;vertical-align:bottom}
+  td.c{text-align:center;white-space:nowrap}
+  tr.sum td{background:#e6ebf2;font-weight:600}
+  tr.locked td{background:#f8caca}
+  input[type=text],input[type=number],input[type=date]{font:inherit;padding:5px 6px;border:1px solid #bbb;border-radius:4px}
+  input[type=checkbox]{width:22px;height:22px}
+  .meta{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+  .two{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  #count{display:inline-block;padding:8px 14px;border-radius:6px;font-weight:600;margin-bottom:12px;background:#ddd}
+  #count.ok{background:#bfe8bf}#count.bad{background:#f5b5b5}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+  .bar button,.big{font:inherit;font-size:15px;padding:9px 14px;border-radius:6px;border:1px solid #888;background:#fff;cursor:pointer}
+  #minus.on{background:#c0392b;color:#fff;border-color:#c0392b}
+  #ende{background:#1f7a3a;color:#fff;border-color:#1f7a3a}
+  #score{font-size:26px;font-weight:700;background:#fff;border-radius:8px;padding:4px 16px;border:2px solid #123}
+  .grid{display:grid;grid-template-columns:minmax(0,max-content) 320px;gap:20px;align-items:start}
+  .left{overflow-x:auto}
+  @media(max-width:1000px){.grid{grid-template-columns:1fr}}
+  td.tap{min-width:38px;height:38px;text-align:center;font-size:15px;font-weight:600;cursor:pointer;user-select:none;-webkit-user-select:none}
+  td.tap:active{background:#ffe9a8}
+  body.minus td.tap,body.minus .goal div{background:#fde3e3}
+  body.minus #courtLive{outline:3px solid #c0392b}
+  .goal{display:grid;grid-template-columns:repeat(3,1fr);aspect-ratio:3/2;border:9px solid #c0392b;border-bottom:0;background:#fff;
+        border-image:repeating-linear-gradient(45deg,#c0392b 0 12px,#fff 12px 24px) 9}
+  .goal div{border:1px dashed #999;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;cursor:pointer;user-select:none}
+  .goal div:active{background:#ffe9a8}
+  svg.court{width:100%;max-width:420px;background:#fff;border:2px solid #333;display:block;touch-action:manipulation}
+  #courtLive{cursor:crosshair}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px}
+  .tile{background:#fff;border-radius:8px;padding:10px;text-align:center;border-top:5px solid #1f3a5a}
+  .tile b{display:block;font-size:30px;margin-top:4px}
+  .info{background:#fff;padding:10px;border-radius:8px;margin-bottom:16px}
+  .hint{color:#555;font-size:12px}
+  .big.act{background:#1f3a5a;color:#fff;border-color:#1f3a5a}
+  .danger{background:#fff;color:#c0392b;border-color:#c0392b !important}
+  @media print{header,.bar,.noprint{display:none}section{display:block !important}#auf,#spiel{display:none !important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Spielauswertung</h1>
+  <nav>
+    <button data-tab="auf">Aufstellung</button>
+    <button data-tab="spiel">Spiel</button>
+    <button data-tab="ausw">Auswertung</button>
+    <button data-tab="arch">Vergangene Spiele</button>
+  </nav>
+</header>
+<main>
+
+<section id="auf">
+  <div class="meta">
+    <label>Datum <input type="date" id="datum"></label>
+    <label>Gegner <input type="text" id="gegner" maxlength="40"></label>
+  </div>
+  <div id="count"></div>
+  <div class="two">
+    <div><h2>Feldspieler</h2><table id="rosF"></table></div>
+    <div><h2>Torwart</h2><table id="rosT"></table></div>
+  </div>
+  <p class="hint">Häkchen = Spieler wird mitgenommen. Maximal 16 Spieler inkl. Torwart. Name höchstens 12 Zeichen.</p>
+</section>
+
+<section id="spiel">
+  <div class="bar">
+    <div id="score"></div>
+    <button id="minus" title="Wenn aktiv, zieht jeder Tipp 1 ab">− Korrektur-Modus</button>
+    <button id="undo">↶ Letzte Eingabe zurück</button>
+    <button id="ende">Spiel beenden → Auswertung</button>
+  </div>
+  <div class="grid">
+    <div class="left">
+      <h2>Feldspieler</h2><table id="tabF"></table>
+      <h2>Torhüter</h2><table id="tabT"></table>
+      <p class="hint">Tippen = +1. 7m-Tor zählt automatisch auch als Tor, 7m-Fehlwurf als Fehlwurf. 3× 2 Min. = automatisch Rote Karte, Spieler wird gesperrt.<br>
+      TW: gehaltener 7m zählt auch als Gehalten, 7m-Tor auch als Gegentor.<br>
+      Vertippt? „Letzte Eingabe zurück“ oder Korrektur-Modus einschalten und auf das Feld tippen (−1).</p>
+    </div>
+    <div class="right">
+      <h2>Tor</h2>
+      <div class="goal" id="goalLive"></div>
+      <h2>Wurfposition</h2>
+      <svg class="court" id="courtLive" viewBox="0 0 300 350"></svg>
+      <p class="hint">Auf das Spielfeld tippen, wo geworfen wurde. Im Korrektur-Modus entfernt ein Tipp den nächstgelegenen Punkt.</p>
+    </div>
+  </div>
+</section>
+
+<section id="ausw">
+  <div id="viewBanner" class="info noprint" style="display:none;background:#fff3c4"></div>
+  <h2 id="aTitle"></h2>
+  <h3>SPIEL-DASHBOARD</h3>
+  <div class="tiles" id="dSpiel"></div>
+  <div class="info" id="dBild"></div>
+  <h3>TORWART-DASHBOARD</h3>
+  <div class="tiles" id="dTw"></div>
+  <div class="two">
+    <div style="width:320px"><h3>Würfe aufs Tor</h3><div class="goal" id="goalA"></div></div>
+    <div style="width:420px;max-width:100%"><h3>Wurfpositionen</h3>
+      <div class="noprint" style="margin-bottom:6px"><button class="big" id="viewZ">Zonen</button> <button class="big" id="viewP">Einzelne Würfe</button></div>
+      <svg class="court" id="courtA" viewBox="0 0 300 350"></svg><div id="zonen" class="info"></div></div>
+  </div>
+  <h3>FELDSPIELER</h3><div class="left"><table id="aF"></table></div>
+  <h3>TORHÜTER</h3><div class="left"><table id="aT"></table></div>
+  <div class="noprint" style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
+    <button class="big" onclick="print()">Drucken / PDF</button>
+    <button class="big danger" id="reset">Neues Spiel (Spiel speichern, Eingaben löschen)</button>
+  </div>
+</section>
+
+<section id="arch">
+  <h2>Vergangene Spiele</h2>
+  <p class="hint">Ein Spiel wird automatisch gespeichert, wenn du „Spiel beenden“ oder „Neues Spiel“ drückst.</p>
+  <table id="archT"></table>
+</section>
+</main>
+<div id="toast" style="display:none;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#123;color:#fff;padding:12px 18px;border-radius:8px;font-size:15px;z-index:10;max-width:90vw"></div>
+
+<script>
+const KEY = 'spielauswertung-v1', MAX = 16;
+const blank = () => ({
+  datum: new Date().toISOString().slice(0, 10), gegner: '',
+  f: Array.from({length: 24}, () => ({nr: '', name: '', on: false})),
+  t: Array.from({length: 3}, () => ({nr: '', name: '', on: false})),
+  ev: [] // Spiel-Ereignisse: {id,s} Statistik | {g} Torfeld | {x,y} Wurfposition
+});
+let S = JSON.parse(localStorage.getItem(KEY) || 'null') || blank();
+S.gid ||= Date.now().toString(36); // Spiel-ID, damit erneutes Speichern dasselbe Archiv-Spiel überschreibt
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const AKEY = 'spielauswertung-archiv';
+let ARCH = JSON.parse(localStorage.getItem(AKEY) || '[]'), VIEW = null; // VIEW = gerade angesehenes Archiv-Spiel
+const saveArch = () => localStorage.setItem(AKEY, JSON.stringify(ARCH));
+function archive() {
+  if (!S.ev.length) return false;
+  const g = JSON.parse(JSON.stringify(S)), i = ARCH.findIndex(a => a.gid === S.gid);
+  if (i < 0) ARCH.push(g); else ARCH[i] = g;
+  saveArch(); return true;
+}
+function withGame(g, fn) { const cur = S; S = g; try { return fn(); } finally { S = cur; } }
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const q = (a, b) => b ? a / b : null;
+const pct = v => v == null ? '–' : (v * 100).toFixed(1).replace('.', ',') + ' %';
+const sum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
+
+// Spalten wie in der Excel
+const FC = [['tor','Tor'],['fehl','Fehlwurf'],['tor7','Tor durch 7m'],['fehl7','Fehlwurf 7m'],['tf','Technische Fehler'],['fp','Fehlpässe'],
+            ['g11','1:1 Gegentor'],['t11','1:1 Tor'],['tgs','TGS Tor'],['zwei','2 Min. Strafe'],['rot','Rote Karte']];
+const TC = [['geh','Gehalten'],['geh7','Gehaltener 7m'],['tor7','Tor durch 7m'],['gt','Gegentor']];
+
+const sel = l => S[l].map((p, i) => ({...p, id: l + i}))
+  .filter(p => p.on && p.name.trim())
+  .sort((a, b) => (a.nr === '' ? 1e9 : +a.nr) - (b.nr === '' ? 1e9 : +b.nr));
+
+function cnt(id) { const c = {}; for (const e of S.ev) if (e.id === id) c[e.s] = (c[e.s] || 0) + 1; return k => c[k] || 0; }
+
+// Feldspieler-Zeile: Auto-Zählung wie im Excel-Makro (7m -> Tor/Fehlwurf, 3x 2 Min. -> Rot)
+function rowF(id) {
+  const c = cnt(id);
+  const r = {tor: c('tor') + c('tor7'), fehl: c('fehl') + c('fehl7'), tor7: c('tor7'), fehl7: c('fehl7'), tf: c('tf'), fp: c('fp'),
+             g11: c('g11'), t11: c('t11'), tgs: c('tgs'), zwei: c('zwei'), rot: Math.min(1, c('rot') + (c('zwei') >= 3 ? 1 : 0))};
+  r.he = q(r.tor, r.tor + r.fehl + r.tf + r.fp + r.g11 + r.zwei + r.rot);
+  r.wq = q(r.tor, r.tor + r.fehl);
+  return r;
+}
+// Torwart-Zeile: gehaltener 7m -> Gehalten, 7m-Tor -> Gegentor
+function rowT(id) {
+  const c = cnt(id);
+  const r = {geh: c('geh') + c('geh7'), geh7: c('geh7'), tor7: c('tor7'), gt: c('gt') + c('tor7')};
+  r.he = q(r.geh + r.geh7, r.geh + r.geh7 + r.tor7);
+  r.aq = q(r.geh, r.geh + r.gt);
+  return r;
+}
+function totals() {
+  const F = sel('f').map(p => ({p, ...rowF(p.id)})), T = sel('t').map(p => ({p, ...rowT(p.id)}));
+  const fs = {}; FC.forEach(([k]) => fs[k] = sum(F, k));
+  const hes = F.map(r => r.he).filter(v => v != null);
+  fs.he = hes.length ? hes.reduce((a, b) => a + b) / hes.length : null;
+  fs.wq = q(fs.tor, fs.tor + fs.fehl);
+  const ts = {}; TC.forEach(([k]) => ts[k] = sum(T, k));
+  ts.he = q(ts.geh + ts.geh7, ts.geh + ts.geh7 + ts.tor7);
+  ts.aq = q(ts.geh, ts.geh + ts.gt);
+  return {F, T, fs, ts};
+}
+
+/* ---------- Tabs ---------- */
+function tab(name) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('act', b.dataset.tab === name));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('act', s.id === name));
+  render(); scrollTo(0, 0);
+}
+document.querySelector('nav').onclick = e => { if (e.target.dataset.tab) { VIEW = null; tab(e.target.dataset.tab); } };
+
+/* ---------- Aufstellung ---------- */
+function rosterHTML(l) {
+  return '<tr><th>Nr.</th><th>' + (l === 'f' ? 'Spieler' : 'Torwart') + '</th><th>dabei</th></tr>' +
+    S[l].map((p, i) => `<tr><td><input type="number" min="0" max="99" style="width:58px" data-l="${l}" data-i="${i}" data-k="nr" value="${esc(p.nr)}"></td>
+      <td><input type="text" maxlength="12" style="width:150px" data-l="${l}" data-i="${i}" data-k="name" value="${esc(p.name)}"></td>
+      <td class="c"><input type="checkbox" data-l="${l}" data-i="${i}" data-k="on" ${p.on ? 'checked' : ''}></td></tr>`).join('');
+}
+const chosen = () => S.f.filter(p => p.on).length + S.t.filter(p => p.on).length;
+function renderCount() {
+  const n = chosen(), el = $('count');
+  el.textContent = `Ausgewählt: ${n} / ${MAX} Spieler (inkl. Torwart)`;
+  el.className = n === MAX ? 'ok' : n > MAX ? 'bad' : '';
+  document.querySelectorAll('#auf input[type=checkbox]').forEach(cb => cb.disabled = !cb.checked && n >= MAX);
+}
+$('auf').addEventListener('input', e => {
+  const {l, i, k} = e.target.dataset;
+  if (e.target.id === 'datum' || e.target.id === 'gegner') S[e.target.id] = e.target.value;
+  else if (l) S[l][i][k] = k === 'on' ? e.target.checked : e.target.value;
+  save(); renderCount();
+});
+function renderAuf() {
+  $('datum').value = S.datum; $('gegner').value = S.gegner;
+  $('rosF').innerHTML = rosterHTML('f'); $('rosT').innerHTML = rosterHTML('t');
+  renderCount();
+}
+
+/* ---------- Erfassung ---------- */
+let minus = false, lastKey = '', lastT = 0;
+function act(e) {
+  const k = JSON.stringify(e), now = Date.now();
+  if (k === lastKey && now - lastT < 300) return; // Doppeltipp-Schutz wie im Excel
+  lastKey = k; lastT = now;
+  if (minus) {
+    let i = -1;
+    if ('x' in e) { // nächstgelegenen Punkt entfernen
+      let best = 25;
+      S.ev.forEach((v, j) => { if ('x' in v) { const d = Math.hypot(v.x - e.x, v.y - e.y); if (d < best) { best = d; i = j; } } });
+    } else i = S.ev.findLastIndex(v => (e.id ? v.id === e.id && v.s === e.s : v.g === e.g));
+    if (i < 0) return;
+    S.ev.splice(i, 1);
+  } else {
+    if (e.id && e.id[0] === 'f' && rowF(e.id).rot) return toast('Dieser Spieler hat eine Rote Karte erhalten. Weitere Eingaben sind nicht möglich.');
+    S.ev.push(e);
+  }
+  save(); render();
+}
+$('minus').onclick = () => { minus = !minus; $('minus').classList.toggle('on', minus); document.body.classList.toggle('minus', minus); };
+$('undo').onclick = () => { if (S.ev.length) { S.ev.pop(); save(); render(); } };
+$('ende').onclick = () => { VIEW = null; if (archive()) toast('Spiel unter „Vergangene Spiele“ gespeichert.'); tab('ausw'); };
+// Bestätigung auf der Seite statt confirm(), weil manche Browser/Apps Dialoge blockieren
+function twoTap(b, ask, fn) {
+  if (!b._armed) {
+    b._label = b.textContent; b.textContent = ask; b.style.cssText = 'background:#c0392b;color:#fff';
+    b._armed = setTimeout(() => { b._armed = null; b.textContent = b._label; b.style.cssText = ''; }, 4000);
+    return;
+  }
+  clearTimeout(b._armed); b._armed = null; b.textContent = b._label; b.style.cssText = '';
+  fn();
+}
+$('reset').onclick = () => twoTap($('reset'), 'Wirklich neues Spiel starten? Zum Bestätigen nochmal tippen', () => {
+  archive();
+  S.ev = []; S.gegner = ''; S.datum = blank().datum; S.gid = Date.now().toString(36); save(); renderAuf(); tab('spiel');
+  toast('Spiel gespeichert, neues Spiel gestartet – Aufstellung bleibt erhalten.');
+});
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3000);
+}
+
+document.addEventListener('click', e => {
+  const td = e.target.closest('td.tap'); if (td) return act({id: td.dataset.id, s: td.dataset.s});
+  const g = e.target.closest('#goalLive > div'); if (g) return act({g: +g.dataset.g});
+});
+$('courtLive').addEventListener('click', e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  act({x: Math.round((e.clientX - r.left) / r.width * 300), y: Math.round((e.clientY - r.top) / r.height * 350)});
+});
+
+const n0 = v => v ? v : '';
+function renderSpiel(t) {
+  const {F, T, fs, ts} = t;
+  $('score').textContent = `${fs.tor} : ${ts.gt}` + (S.gegner ? `  (vs. ${S.gegner})` : '');
+  $('tabF').innerHTML = fTable(t, true);
+  $('tabT').innerHTML = tTable(t, true);
+  $('goalLive').innerHTML = goalHTML();
+  const pts = S.ev.filter(e => 'x' in e);
+  $('courtLive').innerHTML = COURT + pts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="5" fill="#c0392b" opacity=".75"/>`).join('');
+}
+// tap=true: Zellen zum Antippen (Spiel), sonst nur Anzeige (Auswertung/Archiv)
+const cell = (tap, id, k, v, st = '') => tap ? `<td class="tap" data-id="${id}" data-s="${k}" ${st}>${n0(v)}</td>` : `<td class="c">${n0(v)}</td>`;
+function fTable({F, fs}, tap) {
+  return '<tr><th>Nr.</th><th>Name</th><th>Handlungs-<br>effektivität</th><th>Wurf-<br>quote</th>' + FC.map(c => `<th>${c[1]}</th>`).join('') + '</tr>' +
+    (F.length ? F.map(r => `<tr class="${r.rot ? 'locked' : ''}"><td class="c">${esc(r.p.nr)}</td><td>${esc(r.p.name)}</td><td class="c">${pct(r.he)}</td><td class="c">${pct(r.wq)}</td>` +
+      FC.map(([k]) => cell(tap, r.p.id, k, r[k], k === 'zwei' && r.zwei === 2 ? 'style="background:#fff3a0"' : '')).join('') + '</tr>').join('')
+      : '<tr><td colspan="15">Noch keine Feldspieler ausgewählt → Reiter „Aufstellung“.</td></tr>') +
+    `<tr class="sum"><td colspan="2">Durchschnitt / Gesamt</td><td class="c">${pct(fs.he)}</td><td class="c">${pct(fs.wq)}</td>` + FC.map(([k]) => `<td class="c">${fs[k]}</td>`).join('') + '</tr>';
+}
+function tTable({T, ts}, tap) {
+  return '<tr><th>Nr.</th><th>Name</th><th>Handlungs-<br>effektivität</th><th>Abwehr-<br>quote</th>' + TC.map(c => `<th>${c[1]}</th>`).join('') + '</tr>' +
+    (T.length ? T.map(r => `<tr><td class="c">${esc(r.p.nr)}</td><td>${esc(r.p.name)}</td><td class="c">${pct(r.he)}</td><td class="c">${pct(r.aq)}</td>` +
+      TC.map(([k]) => cell(tap, r.p.id, k, r[k])).join('') + '</tr>').join('')
+      : '<tr><td colspan="8">Noch kein Torwart ausgewählt.</td></tr>') +
+    `<tr class="sum"><td colspan="2">Durchschnitt / Gesamt</td><td class="c">${pct(ts.he)}</td><td class="c">${pct(ts.aq)}</td>` + TC.map(([k]) => `<td class="c">${ts[k]}</td>`).join('') + '</tr>';
+}
+function goalHTML() {
+  const c = Array(9).fill(0); S.ev.forEach(e => 'g' in e && c[e.g]++);
+  return c.map((n, i) => `<div data-g="${i}">${n || ''}</div>`).join('');
+}
+
+/* ---------- Spielfeld (halbes Feld, Tor links; Maßstab 17,5 px = 1 m) ---------- */
+const COURT = `
+<path d="M0,43.75 A105,105 0 0 1 105,148.75 L105,201.25 A105,105 0 0 1 0,306.25" fill="#eef3fa" stroke="#222" stroke-width="2"/>
+<path d="M51.8,0 A157.5,157.5 0 0 1 157.5,148.75 L157.5,201.25 A157.5,157.5 0 0 1 51.8,350" fill="none" stroke="#222" stroke-width="2" stroke-dasharray="9 7"/>
+<line x1="122.5" y1="166" x2="122.5" y2="184" stroke="#222" stroke-width="2"/>
+<line x1="2" y1="148.75" x2="2" y2="201.25" stroke="#c0392b" stroke-width="6"/>
+<circle cx="298" cy="175" r="3" fill="#222"/>`;
+// Abstand zur 6m/9m-Linie: nächster Punkt auf der Strecke zwischen den Pfosten-Mittelpunkten
+const dist = p => Math.hypot(p.x, p.y - Math.min(201.25, Math.max(148.75, p.y)));
+
+/* Wurfzonen: Winkel vom Tormittelpunkt (0,175) + Nah/Fern über die 9m-Linie.
+   Oben im Bild = rechte Seite aus Sicht des Angreifers (Blick aufs Tor). */
+const ZONES = [ // [Name, nah?, Winkel von, Winkel bis, Beschriftung x, y]
+  ['Außen rechts', 1, -90, -50, 45, 26], ['Halb rechts', 1, -50, -18, 109, 76], ['Mitte (Nah)', 1, -18, 18, 141, 175],
+  ['Halb links', 1, 18, 50, 109, 274], ['Außen links', 1, 50, 90, 45, 324],
+  ['Rückraum rechts', 0, -90, -25, 205, 40], ['Rückraum Mitte', 0, -25, 25, 235, 175], ['Rückraum links', 0, 25, 90, 205, 310]];
+function zoneOf(p) {
+  const a = Math.atan2(p.y - 175, p.x) * 180 / Math.PI, nah = dist(p) <= 157.5 ? 1 : 0;
+  return ZONES.findIndex(z => z[1] === nah && a >= z[2] && a <= z[3]);
+}
+const NINE = 'M0,0 L51.8,0 A157.5,157.5 0 0 1 157.5,148.75 L157.5,201.25 A157.5,157.5 0 0 1 51.8,350 L0,350 Z';
+function zonesSVG(pts) {
+  const n = ZONES.map(() => 0); pts.forEach(p => { const z = zoneOf(p); if (z >= 0) n[z]++; });
+  const max = Math.max(1, ...n), R = 800, P = a => `${R * Math.cos(a * Math.PI / 180)},${175 + R * Math.sin(a * Math.PI / 180)}`;
+  return `<defs><clipPath id="cIn"><path d="${NINE}"/></clipPath>
+    <mask id="mOut"><rect width="300" height="350" fill="#fff"/><path d="${NINE}" fill="#000"/></mask></defs>` +
+    ZONES.map((z, i) => `<polygon points="0,175 ${P(z[2])} ${P(z[3])}" fill="${z[1] ? '#c0392b' : '#1f5fbf'}" fill-opacity="${n[i] ? .12 + .6 * n[i] / max : 0}"
+      stroke="#1f3a5a" stroke-opacity=".35" ${z[1] ? 'clip-path="url(#cIn)"' : 'mask="url(#mOut)"'}/>`).join('') + COURT +
+    ZONES.map((z, i) => n[i] ? `<text x="${z[4]}" y="${z[5] + 7}" text-anchor="middle" font-size="20" font-weight="800" fill="#111" stroke="#fff" stroke-width="4" paint-order="stroke">${n[i]}</text>` : '').join('');
+}
+
+function clusters(pts) { // nahe beieinander liegende Würfe zusammenfassen
+  const cl = [];
+  for (const p of pts) {
+    const c = cl.find(c => Math.hypot(c.x - p.x, c.y - p.y) < 18);
+    if (c) { c.x = (c.x * c.n + p.x) / (c.n + 1); c.y = (c.y * c.n + p.y) / (c.n + 1); c.n++; }
+    else cl.push({x: p.x, y: p.y, n: 1});
+  }
+  return cl;
+}
+
+/* ---------- Auswertung ---------- */
+function renderAusw(t) {
+  const {F, fs, ts} = t;
+  const datum = S.datum ? new Date(S.datum).toLocaleDateString('de-DE') : '';
+  $('aTitle').textContent = 'Spielstand und Leistungsbild' + (S.gegner ? ' gegen ' + S.gegner : '') + (datum ? ' – ' + datum : '');
+  const tile = (l, v) => `<div class="tile">${l}<b>${v}</b></div>`;
+  $('dSpiel').innerHTML = tile('Eigene Tore', fs.tor) + tile('Gegentore', ts.gt) + tile('Tordifferenz', (fs.tor - ts.gt > 0 ? '+' : '') + (fs.tor - ts.gt)) +
+    tile('Wurfquote', pct(fs.wq)) + tile('Abwehrquote', pct(ts.aq));
+  const best = F.reduce((b, r) => r.tor > (b ? b.tor : 0) ? r : b, null);
+  $('dBild').innerHTML = `<b>SPIELBILD</b> &nbsp;|&nbsp; Bester Torschütze: ${best ? esc(best.p.name) + ' (' + best.tor + ')' : '–'}
+    &nbsp;|&nbsp; 7m-Quote: ${pct(q(fs.tor7, fs.tor7 + fs.fehl7))}
+    &nbsp;|&nbsp; Ballverlustquote: ${pct(q(fs.tf + fs.fp, fs.tor + fs.fehl + fs.tf + fs.fp))}`;
+  $('dTw').innerHTML = tile('Gehalten', ts.geh) + tile('Gegentore', ts.gt) + tile('Abwehrquote', pct(ts.aq)) + tile('7m-Abwehrquote', pct(q(ts.geh7, ts.geh7 + ts.tor7)));
+  $('goalA').innerHTML = goalHTML();
+  const pts = S.ev.filter(e => 'x' in e), cl = clusters(pts);
+  $('viewZ').classList.toggle('act', !showPts); $('viewP').classList.toggle('act', showPts);
+  $('courtA').innerHTML = showPts ? COURT + cl.map((c, i) => `<g><circle cx="${c.x}" cy="${c.y}" r="10" fill="#1f3a5a"/>
+    <text x="${c.x}" y="${c.y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${i + 1}</text>
+    <text x="${c.x}" y="${c.y + 22}" text-anchor="middle" font-size="11" font-weight="700" fill="#c0392b">${c.n}×</text></g>`).join('') : zonesSVG(pts);
+  const nah = pts.filter(p => dist(p) <= 157.5).length, zn = ZONES.map(() => 0);
+  pts.forEach(p => { const z = zoneOf(p); if (z >= 0) zn[z]++; });
+  $('zonen').innerHTML = pts.length ? `Würfe gesamt: <b>${pts.length}</b> &nbsp;|&nbsp; Nahbereich (bis 9m): <b>${nah}</b> &nbsp;|&nbsp; Fernbereich: <b>${pts.length - nah}</b><br>` +
+    (showPts ? cl.map((c, i) => `Punkt ${i + 1}: ${c.n}×`).join(' · ')
+             : ZONES.map((z, i) => zn[i] ? `${z[0]}: <b>${zn[i]}</b>` : '').filter(Boolean).join(' · ')) : 'Keine Wurfpositionen erfasst.';
+  $('aF').innerHTML = fTable(t, false); $('aT').innerHTML = tTable(t, false);
+}
+let showPts = false;
+$('viewZ').onclick = () => { showPts = false; render(); };
+$('viewP').onclick = () => { showPts = true; render(); };
+
+/* ---------- Vergangene Spiele ---------- */
+const fmtDate = d => d ? new Date(d).toLocaleDateString('de-DE') : '–';
+function renderArch() {
+  const list = ARCH.map((g, i) => ({g, i, t: withGame(g, totals)})).sort((a, b) => (b.g.datum || '').localeCompare(a.g.datum || ''));
+  $('archT').innerHTML = list.length ? '<tr><th>Datum</th><th>Gegner</th><th>Ergebnis</th><th>Wurfquote</th><th>Abwehrquote</th><th></th></tr>' +
+    list.map(({g, t}) => `<tr><td>${fmtDate(g.datum)}</td><td>${esc(g.gegner || '–')}</td><td class="c"><b>${t.fs.tor} : ${t.ts.gt}</b></td>
+      <td class="c">${pct(t.fs.wq)}</td><td class="c">${pct(t.ts.aq)}</td>
+      <td><button class="big" data-view="${g.gid}">Ansehen</button> <button class="big danger" data-del="${g.gid}">Löschen</button></td></tr>`).join('')
+    : '<tr><td>Noch keine Spiele gespeichert.</td></tr>';
+}
+$('archT').onclick = e => {
+  const v = e.target.dataset.view, d = e.target.dataset.del;
+  if (v) { VIEW = ARCH.find(g => g.gid === v); tab('ausw'); }
+  if (d) twoTap(e.target, 'Wirklich löschen?', () => { ARCH = ARCH.filter(g => g.gid !== d); saveArch(); render(); });
+};
+
+function render() {
+  const t = totals(); renderSpiel(t);
+  if (VIEW) withGame(VIEW, () => renderAusw(totals())); else renderAusw(t);
+  $('viewBanner').style.display = VIEW ? 'block' : 'none';
+  if (VIEW) $('viewBanner').innerHTML = `📁 Gespeichertes Spiel vom ${fmtDate(VIEW.datum)}${VIEW.gegner ? ' gegen ' + esc(VIEW.gegner) : ''}. &nbsp;<button class="big" onclick="VIEW=null;tab('arch')">← Zurück zur Liste</button>`;
+  $('reset').style.display = VIEW ? 'none' : '';
+  renderArch();
+}
+
+// Selbsttest: index.html#test öffnen, Ergebnis in der Konsole
+if (location.hash === '#test') {
+  const keep = S;
+  S = {...blank(), ev: [{id:'f0',s:'tor7'},{id:'f0',s:'fehl7'},{id:'f0',s:'zwei'},{id:'f0',s:'zwei'},{id:'f0',s:'zwei'},{id:'t0',s:'geh7'},{id:'t0',s:'tor7'}]};
+  const f = rowF('f0'), t = rowT('t0');
+  const ok = f.tor === 1 && f.fehl === 1 && f.rot === 1 && f.wq === .5 && t.geh === 1 && t.gt === 1 && t.aq === .5 && clusters([{x:0,y:0},{x:5,y:5},{x:100,y:100}]).length === 2
+    && zoneOf({x:130,y:175}) === 2 && zoneOf({x:250,y:175}) === 6 && zoneOf({x:40,y:30}) === 0 && zoneOf({x:200,y:320}) === 7;
+  console.log(ok ? 'SELFTEST OK' : 'SELFTEST FEHLER', f, t);
+  S = keep;
+}
+
+renderAuf();
+tab(S.ev.length ? 'spiel' : 'auf');
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

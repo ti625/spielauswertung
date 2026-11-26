@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#112233"/>
+  <!-- Tor mit Netz -->
+  <g stroke="#fff" stroke-width="4" opacity=".35">
+    <path d="M136 170v230M186 170v230M236 170v230M286 170v230M336 170v230M386 170v230M106 210h300M106 260h300M106 310h300M106 360h300"/>
+  </g>
+  <path d="M96 410V150h320v260" fill="none" stroke="#c0392b" stroke-width="26" stroke-linejoin="round"/>
+  <path d="M96 150h320" stroke="#fff" stroke-width="26" stroke-dasharray="40 40"/>
+  <!-- Ball -->
+  <circle cx="330" cy="300" r="78" fill="#e8b923" stroke="#112233" stroke-width="10"/>
+  <path d="M262 270c40 10 100 10 136 -10M262 330c40 -10 100 -10 136 10M330 222c-20 50 -20 106 0 156" fill="none" stroke="#112233" stroke-width="9"/>
+</svg>
