@@ -2,17 +2,22 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Spielauswertung Handball</title>
 <meta name="theme-color" content="#112233">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Spielauswertung">
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;font:14px/1.35 system-ui,Segoe UI,Arial,sans-serif;background:#f3f4f6;color:#111}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  /* manipulation: kein Doppeltipp-Zoom auf iPhone/iPad beim schnellen Zählen */
+  html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+  body{margin:0;font:14px/1.35 -apple-system,system-ui,Segoe UI,Arial,sans-serif;background:#f3f4f6;color:#111;
+       padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
   header{position:sticky;top:0;z-index:5;background:#123;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 14px}
   header h1{font-size:18px;margin:0 12px 0 0}
   nav button{background:#2a3f55;color:#fff;border:0;padding:9px 16px;border-radius:6px;font-size:15px;cursor:pointer}
@@ -26,7 +31,8 @@
   td.c{text-align:center;white-space:nowrap}
   tr.sum td{background:#e6ebf2;font-weight:600}
   tr.locked td{background:#f8caca}
-  input[type=text],input[type=number],input[type=date]{font:inherit;padding:5px 6px;border:1px solid #bbb;border-radius:4px}
+  /* 16px: sonst zoomt iOS beim Antippen eines Eingabefelds */
+  input[type=text],input[type=number],input[type=date]{font:inherit;font-size:16px;padding:5px 6px;border:1px solid #bbb;border-radius:4px;background:#fff;color:#111}
   input[type=checkbox]{width:22px;height:22px}
   .meta{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px}
   .two{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
@@ -50,6 +56,11 @@
   .goal div:active{background:#ffe9a8}
   svg.court{width:100%;max-width:420px;background:#fff;border:2px solid #333;display:block;touch-action:manipulation}
   #courtLive{cursor:crosshair}
+  .pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+  .pick button{font:inherit;padding:7px 12px;border-radius:6px;border:2px solid #1f3a5a;background:#fff;cursor:pointer;line-height:1.1}
+  .pick button b{font-size:18px}
+  .pick button.act{background:#1f3a5a;color:#fff}
+  #sieben.on{background:#e8b923;border-color:#b8900f;color:#111;font-weight:700}
   .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px}
   .tile{background:#fff;border-radius:8px;padding:10px;text-align:center;border-top:5px solid #1f3a5a}
   .tile b{display:block;font-size:30px;margin-top:4px}
@@ -102,6 +113,8 @@
     </div>
     <div class="right">
       <h2>Tor</h2>
+      <div class="pick" id="twPick"></div>
+      <div class="pick"><button id="sieben">7 Meter</button><span id="goalHint" class="hint"></span></div>
       <div class="goal" id="goalLive"></div>
       <h2>Wurfposition</h2>
       <svg class="court" id="courtLive" viewBox="0 0 300 350"></svg>
@@ -119,7 +132,9 @@
   <h3>TORWART-DASHBOARD</h3>
   <div class="tiles" id="dTw"></div>
   <div class="two">
-    <div style="width:320px"><h3>Würfe aufs Tor</h3><div class="goal" id="goalA"></div></div>
+    <div><h3>Würfe aufs Tor (pro Torwart)</h3>
+      <p class="hint" style="margin:0 0 6px">Legende: <b style="color:#111">schwarz</b> = normale Tore &nbsp;/&nbsp; <b style="color:#c0392b">rot</b> = 7-Meter-Tore</p>
+      <div id="goalsA" style="display:flex;flex-wrap:wrap;gap:14px"></div></div>
     <div style="width:420px;max-width:100%"><h3>Wurfpositionen</h3>
       <div class="noprint" style="margin-bottom:6px"><button class="big" id="viewZ">Zonen</button> <button class="big" id="viewP">Einzelne Würfe</button></div>
       <svg class="court" id="courtA" viewBox="0 0 300 350"></svg><div id="zonen" class="info"></div></div>
@@ -252,15 +267,21 @@ function act(e) {
     if ('x' in e) { // nächstgelegenen Punkt entfernen
       let best = 25;
       S.ev.forEach((v, j) => { if ('x' in v) { const d = Math.hypot(v.x - e.x, v.y - e.y); if (d < best) { best = d; i = j; } } });
-    } else i = S.ev.findLastIndex(v => (e.id ? v.id === e.id && v.s === e.s : v.g === e.g));
+    } else i = S.ev.findLastIndex(v => 'g' in e ? v.g === e.g && v.id === e.id : v.id === e.id && v.s === e.s);
     if (i < 0) return;
     S.ev.splice(i, 1);
   } else {
     if (e.id && e.id[0] === 'f' && rowF(e.id).rot) return toast('Dieser Spieler hat eine Rote Karte erhalten. Weitere Eingaben sind nicht möglich.');
     S.ev.push(e);
+    if ('g' in e) seven = false; // 7m gilt nur für den nächsten Tipp ins Tor
   }
   save(); render();
 }
+// Aktiver Torwart: gespeicherte Wahl, sonst der erste ausgewählte Torwart
+let seven = false;
+const activeTw = () => { const T = sel('t'); return (T.find(p => p.id === S.tw) || T[0] || {}).id; };
+$('twPick').onclick = e => { const b = e.target.closest('[data-tw]'); if (b) { S.tw = b.dataset.tw; save(); render(); } };
+$('sieben').onclick = () => { seven = !seven; render(); };
 $('minus').onclick = () => { minus = !minus; $('minus').classList.toggle('on', minus); document.body.classList.toggle('minus', minus); };
 $('undo').onclick = () => { if (S.ev.length) { S.ev.pop(); save(); render(); } };
 $('ende').onclick = () => { VIEW = null; if (archive()) toast('Spiel unter „Vergangene Spiele“ gespeichert.'); tab('ausw'); };
@@ -286,7 +307,10 @@ function toast(msg) {
 
 document.addEventListener('click', e => {
   const td = e.target.closest('td.tap'); if (td) return act({id: td.dataset.id, s: td.dataset.s});
-  const g = e.target.closest('#goalLive > div'); if (g) return act({g: +g.dataset.g});
+  const g = e.target.closest('#goalLive > div'); if (!g) return;
+  const tw = activeTw(); if (!tw) return toast('Bitte zuerst in der Aufstellung einen Torwart auswählen.');
+  // Ein Tipp ins Tor = Gegentor (bzw. Tor durch 7m) beim aktiven Torwart, mit Torfeld
+  act(minus ? {id: tw, g: +g.dataset.g} : {id: tw, s: seven ? 'tor7' : 'gt', g: +g.dataset.g});
 });
 $('courtLive').addEventListener('click', e => {
   const r = e.currentTarget.getBoundingClientRect();
@@ -299,7 +323,14 @@ function renderSpiel(t) {
   $('score').textContent = `${fs.tor} : ${ts.gt}` + (S.gegner ? `  (vs. ${S.gegner})` : '');
   $('tabF').innerHTML = fTable(t, true);
   $('tabT').innerHTML = tTable(t, true);
-  $('goalLive').innerHTML = goalHTML();
+  const tw = activeTw();
+  $('twPick').innerHTML = T.length ? T.map(r => `<button data-tw="${r.p.id}" class="${r.p.id === tw ? 'act' : ''}"><b>${esc(r.p.nr)}</b> ${esc(r.p.name)}</button>`).join('')
+    : '<span class="hint">Kein Torwart ausgewählt → Reiter „Aufstellung“.</span>';
+  $('sieben').classList.toggle('on', seven);
+  $('sieben').textContent = seven ? '7 Meter ✓ (nächster Tipp)' : '7 Meter';
+  const twp = T.find(r => r.p.id === tw);
+  $('goalHint').textContent = twp ? `Gegentore bei ${twp.p.name}` : '';
+  $('goalLive').innerHTML = goalHTML(e => e.id === tw);
   const pts = S.ev.filter(e => 'x' in e);
   $('courtLive').innerHTML = COURT + pts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="5" fill="#c0392b" opacity=".75"/>`).join('');
 }
@@ -319,9 +350,11 @@ function tTable({T, ts}, tap) {
       : '<tr><td colspan="8">Noch kein Torwart ausgewählt.</td></tr>') +
     `<tr class="sum"><td colspan="2">Durchschnitt / Gesamt</td><td class="c">${pct(ts.he)}</td><td class="c">${pct(ts.aq)}</td>` + TC.map(([k]) => `<td class="c">${ts[k]}</td>`).join('') + '</tr>';
 }
-function goalHTML() {
-  const c = Array(9).fill(0); S.ev.forEach(e => 'g' in e && c[e.g]++);
-  return c.map((n, i) => `<div data-g="${i}">${n || ''}</div>`).join('');
+// split=true: normale Tore schwarz, 7m-Tore rot dahinter ("2 / 1")
+function goalHTML(only = () => true, split = false) {
+  const c = Array(9).fill(0), s7 = Array(9).fill(0);
+  S.ev.forEach(e => { if ('g' in e && only(e)) (split && e.s === 'tor7' ? s7 : c)[e.g]++; });
+  return c.map((n, i) => `<div data-g="${i}">${s7[i] ? `${n} / <span style="color:#c0392b">${s7[i]}</span>` : n || ''}</div>`).join('');
 }
 
 /* ---------- Spielfeld (halbes Feld, Tor links; Maßstab 17,5 px = 1 m) ---------- */
@@ -336,23 +369,31 @@ const dist = p => Math.hypot(p.x, p.y - Math.min(201.25, Math.max(148.75, p.y)))
 
 /* Wurfzonen: Winkel vom Tormittelpunkt (0,175) + Nah/Fern über die 9m-Linie.
    Oben im Bild = rechte Seite aus Sicht des Angreifers (Blick aufs Tor). */
-const ZONES = [ // [Name, nah?, Winkel von, Winkel bis, Beschriftung x, y]
-  ['Außen rechts', 1, -90, -50, 45, 26], ['Halb rechts', 1, -50, -18, 109, 76], ['Mitte (Nah)', 1, -18, 18, 141, 175],
-  ['Halb links', 1, 18, 50, 109, 274], ['Außen links', 1, 50, 90, 45, 324],
-  ['Rückraum rechts', 0, -90, -25, 205, 40], ['Rückraum Mitte', 0, -25, 25, 235, 175], ['Rückraum links', 0, 25, 90, 205, 310]];
+const ray = a => `${800 * Math.cos(a * Math.PI / 180)},${175 + 800 * Math.sin(a * Math.PI / 180)}`;
+// Rückraum-Grenzen: beginnen dort, wo die ±18°-Linien der Nah-Mitte die 9m-Linie schneiden (PT/PB),
+// und enden am Feldrand wie vorher bei ±25° (QT/QB) -> Rückraum Mitte ist vorne so breit wie die Nah-Mitte.
+const PT = [155.6, 124.4], PB = [155.6, 225.6], QT = [300, 35.1], QB = [300, 314.9];
+const cross = (P, Q, p) => (Q[0] - P[0]) * (p.y - P[1]) - (Q[1] - P[1]) * (p.x - P[0]);
+const ZONES = [ // [Name, nah?, Fläche, Beschriftung x, y, Winkel von, Winkel bis (nur Nahbereich)]
+  ['Außen rechts', 1, `0,175 ${ray(-90)} ${ray(-50)}`, 45, 26, -90, -50], ['Halb rechts', 1, `0,175 ${ray(-50)} ${ray(-18)}`, 109, 76, -50, -18],
+  ['Mitte (Nah)', 1, `0,175 ${ray(-18)} ${ray(18)}`, 141, 175, -18, 18],
+  ['Halb links', 1, `0,175 ${ray(18)} ${ray(50)}`, 109, 274, 18, 50], ['Außen links', 1, `0,175 ${ray(50)} ${ray(90)}`, 45, 324, 50, 90],
+  ['Rückraum rechts', 0, `0,175 0,0 300,0 ${QT} ${PT}`, 205, 40], ['Rückraum Mitte', 0, `0,175 ${PT} ${QT} ${QB} ${PB}`, 235, 175],
+  ['Rückraum links', 0, `0,175 ${PB} ${QB} 300,350 0,350`, 205, 310]];
 function zoneOf(p) {
-  const a = Math.atan2(p.y - 175, p.x) * 180 / Math.PI, nah = dist(p) <= 157.5 ? 1 : 0;
-  return ZONES.findIndex(z => z[1] === nah && a >= z[2] && a <= z[3]);
+  if (dist(p) > 157.5) return cross(PT, QT, p) < 0 ? 5 : cross(PB, QB, p) > 0 ? 7 : 6;
+  const a = Math.atan2(p.y - 175, p.x) * 180 / Math.PI;
+  return ZONES.findIndex(z => z[1] && a >= z[5] && a <= z[6]);
 }
 const NINE = 'M0,0 L51.8,0 A157.5,157.5 0 0 1 157.5,148.75 L157.5,201.25 A157.5,157.5 0 0 1 51.8,350 L0,350 Z';
 function zonesSVG(pts) {
   const n = ZONES.map(() => 0); pts.forEach(p => { const z = zoneOf(p); if (z >= 0) n[z]++; });
-  const max = Math.max(1, ...n), R = 800, P = a => `${R * Math.cos(a * Math.PI / 180)},${175 + R * Math.sin(a * Math.PI / 180)}`;
+  const max = Math.max(1, ...n);
   return `<defs><clipPath id="cIn"><path d="${NINE}"/></clipPath>
     <mask id="mOut"><rect width="300" height="350" fill="#fff"/><path d="${NINE}" fill="#000"/></mask></defs>` +
-    ZONES.map((z, i) => `<polygon points="0,175 ${P(z[2])} ${P(z[3])}" fill="${z[1] ? '#c0392b' : '#1f5fbf'}" fill-opacity="${n[i] ? .12 + .6 * n[i] / max : 0}"
+    ZONES.map((z, i) => `<polygon points="${z[2]}" fill="${z[1] ? '#c0392b' : '#1f5fbf'}" fill-opacity="${n[i] ? .12 + .6 * n[i] / max : 0}"
       stroke="#1f3a5a" stroke-opacity=".35" ${z[1] ? 'clip-path="url(#cIn)"' : 'mask="url(#mOut)"'}/>`).join('') + COURT +
-    ZONES.map((z, i) => n[i] ? `<text x="${z[4]}" y="${z[5] + 7}" text-anchor="middle" font-size="20" font-weight="800" fill="#111" stroke="#fff" stroke-width="4" paint-order="stroke">${n[i]}</text>` : '').join('');
+    ZONES.map((z, i) => n[i] ? `<text x="${z[3]}" y="${z[4] + 7}" text-anchor="middle" font-size="20" font-weight="800" fill="#111" stroke="#fff" stroke-width="4" paint-order="stroke">${n[i]}</text>` : '').join('');
 }
 
 function clusters(pts) { // nahe beieinander liegende Würfe zusammenfassen
@@ -378,7 +419,12 @@ function renderAusw(t) {
     &nbsp;|&nbsp; 7m-Quote: ${pct(q(fs.tor7, fs.tor7 + fs.fehl7))}
     &nbsp;|&nbsp; Ballverlustquote: ${pct(q(fs.tf + fs.fp, fs.tor + fs.fehl + fs.tf + fs.fp))}`;
   $('dTw').innerHTML = tile('Gehalten', ts.geh) + tile('Gegentore', ts.gt) + tile('Abwehrquote', pct(ts.aq)) + tile('7m-Abwehrquote', pct(q(ts.geh7, ts.geh7 + ts.tor7)));
-  $('goalA').innerHTML = goalHTML();
+  // Ein Tor pro Torwart, damit man sieht, wo bei wem die Gegentore einschlugen
+  const ids = new Set(t.T.map(r => r.p.id)), ohne = S.ev.some(e => 'g' in e && !ids.has(e.id));
+  const box = (title, f) => `<div style="width:220px"><b>${title}</b><div class="goal" style="margin-top:4px">${goalHTML(f, true)}</div></div>`;
+  $('goalsA').innerHTML = (t.T.map(r => box(`Nr. ${esc(r.p.nr)} ${esc(r.p.name)} – ${r.gt} Gegentore`, e => e.id === r.p.id)).join('')
+    + (ohne ? box('Ohne Torwart erfasst', e => !ids.has(e.id)) : ''))
+    || '<p class="hint">Kein Torwart ausgewählt.</p>';
   const pts = S.ev.filter(e => 'x' in e), cl = clusters(pts);
   $('viewZ').classList.toggle('act', !showPts); $('viewP').classList.toggle('act', showPts);
   $('courtA').innerHTML = showPts ? COURT + cl.map((c, i) => `<g><circle cx="${c.x}" cy="${c.y}" r="10" fill="#1f3a5a"/>
@@ -426,7 +472,9 @@ if (location.hash === '#test') {
   S = {...blank(), ev: [{id:'f0',s:'tor7'},{id:'f0',s:'fehl7'},{id:'f0',s:'zwei'},{id:'f0',s:'zwei'},{id:'f0',s:'zwei'},{id:'t0',s:'geh7'},{id:'t0',s:'tor7'}]};
   const f = rowF('f0'), t = rowT('t0');
   const ok = f.tor === 1 && f.fehl === 1 && f.rot === 1 && f.wq === .5 && t.geh === 1 && t.gt === 1 && t.aq === .5 && clusters([{x:0,y:0},{x:5,y:5},{x:100,y:100}]).length === 2
-    && zoneOf({x:130,y:175}) === 2 && zoneOf({x:250,y:175}) === 6 && zoneOf({x:40,y:30}) === 0 && zoneOf({x:200,y:320}) === 7;
+    && zoneOf({x:130,y:175}) === 2 && zoneOf({x:250,y:175}) === 6 && zoneOf({x:40,y:30}) === 0 && zoneOf({x:200,y:320}) === 7
+    && zoneOf({x:170,y:110}) === 5 && zoneOf({x:170,y:125}) === 6 // Grenze Rückraum rechts/Mitte ab 9m-Schnittpunkt
+    && withGame({...blank(), ev: [{id:'t0',s:'gt',g:3},{id:'t0',s:'tor7',g:3}]}, () => rowT('t0').gt === 2 && rowT('t0').tor7 === 1);
   console.log(ok ? 'SELFTEST OK' : 'SELFTEST FEHLER', f, t);
   S = keep;
 }
@@ -434,6 +482,8 @@ if (location.hash === '#test') {
 renderAuf();
 tab(S.ev.length ? 'spiel' : 'auf');
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+navigator.storage?.persist?.(); // Browser bitten, die Spieldaten nicht automatisch zu löschen
+document.addEventListener('touchstart', () => {}, {passive: true}); // aktiviert :active-Feedback auf iOS
 </script>
 </body>
 </html>
