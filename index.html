@@ -132,7 +132,7 @@
         <div><h2>Torhüter</h2><table id="tabT"></table></div>
         <div><h2>Trainer / Betreuer (Bank)</h2><table id="tabO"></table></div>
       </div>
-      <p class="hint">Tippen = +1. 7m-Tor, 1:1 Tor und TGS Tor zählen automatisch auch als Tor, 7m-Fehlwurf als Fehlwurf. 3× 2 Min. = automatisch Rote Karte (🟥), die Zeile wird gesperrt – auch beim Torwart. 🟦 Blaue Karte geht auch nach Rot. 🟨 Gelbe Karte bei Trainer/Betreuer nur einmal.<br>
+      <p class="hint">Tippen = +1. 7m-Tor, 1:1 Tor und TGS Tor zählen automatisch auch als Tor, 7m-Fehlwurf als Fehlwurf. 3× 2 Min. = automatisch Rote Karte (🟥), die Zeile wird gesperrt – auch beim Torwart. 🟦 Blaue Karte geht auch nach Rot. 🟨 Gelbe Karte bei Trainer/Betreuer nur einmal für die ganze Bank, 2× 2 Min. = Rot.<br>
       TW: Gegentore und Tore durch 7m werden nur über das Tor rechts erfasst (grau = zählt automatisch). Gehaltener 7m zählt auch als Gehalten.<br>
       Vertippt? „Letzte Eingabe zurück“ oder Korrektur-Modus einschalten und auf das Feld tippen (−1).</p>
     </div>
@@ -267,7 +267,10 @@ function rowT(id) {
   r.he = heT(r); r.aq = q(r.geh, r.geh + r.gt);
   return r;
 }
-function rowO(id) { const c = cnt(id); return {gelb: c('gelb'), zwei: c('zwei'), rot: Math.min(1, c('rot'))}; }
+// Trainer/Betreuer: 2× 2 Min. = automatisch Rote Karte
+function rowO(id) { const c = cnt(id); return {gelb: c('gelb'), zwei: c('zwei'), rot: Math.min(1, c('rot') + (c('zwei') >= 2 ? 1 : 0))}; }
+// Nur eine Gelbe Karte für die ganze Bank: danach für alle Trainer/Betreuer gesperrt
+const benchGelb = () => S.ev.some(v => v.id && v.id[0] === 'o' && v.s === 'gelb');
 function totals() {
   const F = sel('f').map(p => ({p, ...rowF(p.id)})), T = sel('t').map(p => ({p, ...rowT(p.id)})), O = selO().map(p => ({p, ...rowO(p.id)}));
   const fs = {}; FC.forEach(([k]) => fs[k] = sum(F, k));
@@ -338,7 +341,7 @@ function act(e) {
     if (e.id && e.id[0] === 'f' && rowF(e.id).rot && e.s !== 'blau') return toast('Dieser Spieler hat eine Rote Karte erhalten. Weitere Eingaben sind nicht möglich (außer Blaue Karte).');
     if (e.id && e.id[0] === 't' && 's' in e && !('g' in e) && !('k' in e) && rowT(e.id).rot) return toast('Dieser Torwart hat eine Rote Karte erhalten. Weitere Eingaben sind nicht möglich.');
     if (e.id && e.id[0] === 'o' && rowO(e.id).rot) return toast('Rote Karte – für diesen Trainer/Betreuer sind keine weiteren Eingaben möglich.');
-    if (e.id && e.id[0] === 'o' && e.s === 'gelb' && rowO(e.id).gelb) return toast('Gelbe Karte ist bereits vergeben – keine weitere Eingabe möglich.');
+    if (e.id && e.id[0] === 'o' && e.s === 'gelb' && benchGelb()) return toast('Die Gelbe Karte für die Bank ist bereits vergeben – für alle Trainer/Betreuer gesperrt.');
     S.ev.push(e);
     if ('g' in e) seven = false; // 7m gilt nur für den nächsten Tipp ins Tor
   }
@@ -431,10 +434,11 @@ function tTable({T, ts}, tap) {
     `<tr class="sum"><td colspan="2">Durchschnitt / Gesamt</td><td class="c">${pct(ts.he)}</td><td class="c">${pct(ts.aq)}</td>` + TC.map(([k]) => `<td class="c">${ts[k]}</td>`).join('') + '</tr>';
 }
 function oTable({O}, tap) {
+  const gelbZu = benchGelb();
   return '<tr><th></th><th>Name</th>' + OC.map(c => th(c[1])).join('') + '</tr>' +
     (O.length ? O.map(r => `<tr class="${r.rot ? 'locked' : ''}"><td class="c"><b>${r.p.nr}</b></td><td>${esc(r.p.name)}</td>` +
-      // Gelbe Karte nur einmal: danach Feld gesperrt und hellgrau
-      OC.map(([k]) => cell(tap, r.p.id, k, r[k], k === 'gelb' && r.gelb && !r.rot ? 'style="background:#f2f2f2;color:#888"' : '')).join('') + '</tr>').join('')
+      // Gelbe Karte nur einmal für die ganze Bank: danach bei allen gesperrt und hellgrau
+      OC.map(([k]) => cell(tap, r.p.id, k, r[k], k === 'gelb' && gelbZu && !r.rot ? 'style="background:#f2f2f2;color:#888"' : '')).join('') + '</tr>').join('')
       : '<tr><td colspan="5">Keine Trainer/Betreuer eingetragen → Reiter „Aufstellung“.</td></tr>');
 }
 // split=true: normale Tore schwarz, 7m-Tore rot dahinter ("2 / 1")
@@ -571,7 +575,8 @@ function renderLeg() {
     <li><b>3× 2 Min.</b> = automatisch <b>Rote Karte</b> (🟥), der Spieler bzw. Torwart wird gesperrt (Zeile rot). Bei Trainer/Betreuer sperrt die Rote Karte ebenfalls.</li>
     <li><b>Blaue Karte</b> (🟦, nur Feldspieler): kann auch nach einer Roten Karte noch eingetragen werden und zählt in der Handlungseffektivität negativ.</li>
     <li><b>Torwart 2 Min. / Rote Karte</b>: werden direkt in der Torwart-Tabelle getippt und zählen in der Handlungseffektivität des Torwarts negativ. Bei Rot sind Gegentore übers Tor trotzdem weiter möglich.</li>
-    <li><b>Gelbe Karte</b> (🟨) bei Trainer/Betreuer: nur einmal möglich. Danach ist das Feld gesperrt und hellgrau.</li>
+    <li><b>Gelbe Karte</b> (🟨) bei Trainer/Betreuer: nur <b>eine</b> für die ganze Bank. Sobald ein Trainer/Betreuer Gelb hat, ist das Gelb-Feld bei <b>allen</b> Trainern/Betreuern gesperrt und hellgrau.</li>
+    <li><b>2× 2 Min.</b> bei einem Trainer/Betreuer = automatisch <b>Rote Karte</b>, danach ist er gesperrt (Zeile rot).</li>
     <li><b>Heimspiel / Auswärtsspiel</b> wird in der Aufstellung gewählt und in der Auswertung sowie unter „Vergangene Spiele“ angezeigt.</li>
     <li><b>Torwart:</b> Gegentore werden nur über das Tor im Reiter „Spiel“ erfasst – Tipp ins Torfeld, „Leeres Tor“ oder „Konter / TGS“ = 1 Gegentor beim aktiven Torwart.
       Mit „7 Meter“ davor zählt der nächste Tipp als <b>Tor durch 7m</b> (und als Gegentor).</li>
